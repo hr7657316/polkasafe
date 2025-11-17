@@ -1,0 +1,21 @@
+{
+  "name": "polkasafe-contracts",
+  "version": "1.0.0",
+  "description": "PolkaSafe smart contracts for secure messaging on Moonbeam",
+  "scripts": {
+    "compile": "npx hardhat compile",
+    "deploy": "npx hardhat run scripts/deploy.js --network moonbase",
+    "install": "npm install",
+    "clean": "npx hardhat clean"
+  },
+  "devDependencies": {
+    "@nomiclabs/hardhat-ethers": "^2.2.3",
+    "@openzeppelin/contracts": "^5.4.0",
+    "dotenv": "^16.6.1",
+    "ethers": "^5.8.0",
+    "hardhat": "^2.27.0"
+  },
+  "dependencies": {
+    "eciesjs": "^0.4.16"
+  }
+}
