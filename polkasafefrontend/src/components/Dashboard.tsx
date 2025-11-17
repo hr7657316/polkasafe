@@ -52,28 +52,7 @@ const receivedMessages = [
   },
 ]
 
-const sentMessages = [
-  {
-    id: "1",
-    to: "0x742d35Cc6634C0532925a3b8D4C0d8b3f8e4C2f1",
-    toAlias: "Alice",
-    subject: "Re: Project Collaboration",
-    preview: "Sounds great! I'm available for the planning session this week...",
-    timestamp: "2025-11-17T11:00:00Z",
-    status: "delivered",
-    encrypted: true,
-  },
-  {
-    id: "2",
-    to: "0x3fC91A3afd70395Cd496C647d5a6CC9D4B2b7FAD",
-    toAlias: "Dave",
-    subject: "Development Progress",
-    preview: "Here's the latest update on the smart contract development...",
-    timestamp: "2025-11-16T14:20:00Z",
-    status: "pending",
-    encrypted: true,
-  },
-]
+// Removed hardcoded sentMessages - now using actualSentMessages from blockchain
 
 export default function Dashboard() {
   const [hasPublicKey, setHasPublicKey] = useState(false)
@@ -83,6 +62,7 @@ export default function Dashboard() {
   const [chainId, setChainId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [messages, setMessages] = useState<any[]>([]);
+  const [actualSentMessages, setActualSentMessages] = useState<any[]>([]);
   const [publicKey, setPublicKey] = useState<string | null>(null);
   const [decryptedMessages, setDecryptedMessages] = useState<any[]>([]);
   const [decryptedContent, setDecryptedContent] = useState<{[key: string]: string}>({});
@@ -203,7 +183,7 @@ export default function Dashboard() {
     
       if (contract.GetUserPubKey) {
         try {
-          const pubKey = await contract.GetUserPubKey(account);
+          const pubKey = await (contract as any).GetUserPubKey(account);
           
           console.log("Public key obtained: ", pubKey);
           console.log("PubKey type:", typeof pubKey);
@@ -251,8 +231,8 @@ export default function Dashboard() {
       try {
         // Here you could call contract functions to get additional data
         // For example, verify if the public key is registered
-        const result = await (contract.GetMyMessages?.(account));
-        const pubId = await (contract.GetMyPubKey?.(account));
+        const result = await ((contract as any).GetMyMessages?.(account));
+        const pubId = await ((contract as any).GetMyPubKey?.(account));
         console.log("Public Key ID:", pubId);
         setMessages(Array.isArray(result) ? result : []);
       } catch (err) {
@@ -297,7 +277,7 @@ export default function Dashboard() {
         console.log("Registering public key in contract...");
         
         // Execute transaction
-        const tx = await signedContract.RegisterUserPubKey(publicKey);
+        const tx = await (signedContract as any).RegisterUserPubKey(publicKey);
         console.log("Transaction sent:", tx.hash);
         toast("Transaction sent. Waiting for confirmation...", { icon: "⏳" });
         
@@ -338,7 +318,7 @@ export default function Dashboard() {
         const contract = await getSignedContract(signer);
         
         console.log("Calling GetMyMessages() on contract...");
-        const messages = await contract.GetMyMessages();
+        const messages = await (contract as any).GetMyMessages();
         console.log("Raw messages received from contract:", messages);
         console.log("Number of messages:", messages.length);
 
@@ -429,7 +409,75 @@ export default function Dashboard() {
         
     } catch (error) {
         console.error("Error getting messages:", error);
-        toast.error("Error getting messages from blockchain: " + error.message);
+        toast.error("Error getting messages from blockchain: " + (error as Error).message);
+    }
+  };
+
+  const fetchSentMessages = async () => {
+    try {
+        console.log("Fetching sent messages from blockchain...");
+        console.log("Connected account:", account);
+        
+        if (!account) {
+            console.log("No account connected, cannot fetch sent messages");
+            return;
+        }
+
+        // Use signed contract for better reliability
+        await window.ethereum.request({ method: "eth_requestAccounts" });
+        const provider = new ethers.BrowserProvider(window.ethereum);
+        const signer = await provider.getSigner();
+        const contract = await getSignedContract(signer);
+        
+        console.log("Calling GetSentMessages() on contract...");
+        // Get current block to calculate safe range
+        const currentBlock = await provider.getBlockNumber();
+        const fromBlock = Math.max(0, currentBlock - 1000); // Last 1000 blocks max
+        
+        console.log(`Querying events from block ${fromBlock} to ${currentBlock}`);
+        
+        // Filter events for messages sent by current account
+        const filter = (contract as any).filters.MessageSent(account, null);
+        const events = await (contract as any).queryFilter(filter, fromBlock, "latest");
+        
+        console.log("Sent message events:", events);
+        
+        const sentMessagesList = [];
+        
+        for (let i = 0; i < events.length; i++) {
+            const event = events[i];
+            console.log(`Processing sent event ${i}:`, event);
+            
+            try {
+                const args = event.args;
+                
+                // Get block timestamp since event doesn't have timestamp field
+                const block = await provider.getBlock(event.blockNumber);
+                const timestamp = new Date(Number(block?.timestamp || 0) * 1000);
+                
+                sentMessagesList.push({
+                    id: `sent-${event.blockNumber}-${event.transactionIndex}`,
+                    to: args.recipient, // Using 'recipient' field from event
+                    content: args.content,
+                    timestamp: timestamp.toISOString(),
+                    status: "delivered",
+                    encrypted: true,
+                    blockNumber: event.blockNumber,
+                    transactionHash: event.transactionHash,
+                    expiresAt: args.expiresAt ? new Date(Number(args.expiresAt) * 1000).toISOString() : null
+                });
+                
+            } catch (err) {
+                console.error(`Error processing sent event ${i}:`, err);
+            }
+        }
+        
+        console.log("Processed sent messages:", sentMessagesList);
+        setActualSentMessages(sentMessagesList);
+        
+    } catch (error) {
+        console.error("Error getting sent messages:", error);
+        toast.error("Error getting sent messages from blockchain: " + (error as Error).message);
     }
   };
 
@@ -440,13 +488,16 @@ export default function Dashboard() {
     }
   }, [account, hasPublicKey]);
 
-  // Also fetch messages when the tab changes to inbox
+  // Also fetch messages when the tab changes
   useEffect(() => {
     if (activeTab === "inbox" && account && hasPublicKey) {
       console.log("Inbox tab activated, refreshing messages...");
       fetchAndDecryptMessages();
+    } else if (activeTab === "sent" && account) {
+      console.log("Sent tab activated, fetching sent messages...");
+      fetchSentMessages();
     }
-  }, [activeTab]);
+  }, [activeTab, account, hasPublicKey]);
 
   const formatAddress = (address: string) => {
     return `${address.slice(0, 6)}...${address.slice(-4)}`
@@ -646,7 +697,16 @@ export default function Dashboard() {
           {/* Sent Tab */}
           <TabsContent value="sent" className="mt-6">
             <div className="space-y-4">
-              {sentMessages.map((message) => (
+              {actualSentMessages.length === 0 ? (
+                <Card className="bg-slate-900/50 border-slate-800">
+                  <CardContent className="p-8 text-center">
+                    <div className="text-slate-400 mb-2">📤</div>
+                    <p className="text-slate-400">No sent messages yet</p>
+                    <p className="text-sm text-slate-500 mt-1">Messages you send will appear here</p>
+                  </CardContent>
+                </Card>
+              ) : (
+                actualSentMessages.map((message) => (
                 <Card
                   key={message.id}
                   className="bg-slate-900/50 border-slate-800 hover:border-slate-700 transition-colors"
@@ -667,8 +727,12 @@ export default function Dashboard() {
                             {/* <span className="text-xs font-mono text-slate-500">{formatAddress(message.to)}</span> */}
                             {message.encrypted && <Shield className="h-3 w-3 text-emerald-400" />}
                           </div>
-                          <h3 className="font-medium text-slate-300 mb-1">{message.subject}</h3>
-                          <p className="text-sm text-slate-400 line-clamp-2">{message.preview}</p>
+                          <h3 className="font-medium text-slate-300 mb-1">Encrypted Message</h3>
+                          <p className="text-sm text-slate-400 line-clamp-2">
+                            {message.content && message.content.length > 50 
+                              ? message.content.substring(0, 50) + "..." 
+                              : message.content || "Encrypted content"}
+                          </p>
                         </div>
                       </div>
                       <div className="flex flex-col items-end gap-2">
@@ -697,7 +761,8 @@ export default function Dashboard() {
                     </div>
                   </CardContent>
                 </Card>
-              ))}
+              ))
+              )}
             </div>
           </TabsContent>
         </Tabs>

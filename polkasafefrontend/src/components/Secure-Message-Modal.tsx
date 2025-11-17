@@ -171,14 +171,14 @@ export default function SecureMessageModal({
         }
     } catch (error) {
         console.error('Detailed error information:');
-        console.error('Error message:', error?.message);
-        console.error('Error code:', error?.code);
-        console.error('Error data:', error?.data);
+        console.error('Error message:', (error as any)?.message);
+        console.error('Error code:', (error as any)?.code);
+        console.error('Error data:', (error as any)?.data);
         console.error('Full error object:', error);
         
         let errorMessage = "There was an error sending the message";
-        if (error?.message) {
-            errorMessage += `: ${error.message}`;
+        if ((error as any)?.message) {
+            errorMessage += `: ${(error as any).message}`;
         }
         
         toast.error(errorMessage);

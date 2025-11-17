@@ -46,7 +46,7 @@ export async function encryptAndSendMessage({
 }: EncryptionParams): Promise<string> {
   try {
     // Step 1: Get recipient's public key from the contract
-    const recipientPubKey = await contract.GetUserPubKey(recipientAddress);
+    const recipientPubKey = await (contract as any).GetUserPubKey(recipientAddress);
     if (!recipientPubKey) {
       throw new Error(`Public key not found for address: ${recipientAddress}`);
     }
@@ -70,7 +70,7 @@ export async function encryptAndSendMessage({
     const ipfsHash = ipfsResult.path;
     
     // Step 6: Call the contract to send the message with the IPFS hash
-    const tx = await contract.SendMessage(recipientAddress, ipfsHash);
+    const tx = await (contract as any).SendMessage(recipientAddress, ipfsHash);
     await tx.wait(); // Wait for the transaction to be mined
     
     console.log(`Message encrypted and sent with IPFS hash: ${ipfsHash}`);
