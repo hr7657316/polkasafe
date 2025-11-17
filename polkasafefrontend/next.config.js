@@ -7,6 +7,16 @@ import "./src/env.js";
 /** @type {import("next").NextConfig} */
 const config = {
     devIndicators: false,
+    // Disable Turbopack for development to avoid runtime errors
+    turbo: {
+        root: process.cwd(),
+    },
+    // Improve build stability
+    experimental: {
+        turbo: undefined, // Disable experimental Turbopack features
+    },
+    // Output file tracing configuration
+    outputFileTracingRoot: process.cwd(),
 };
 
 export default config;

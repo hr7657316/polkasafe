@@ -20,7 +20,7 @@ export const metadata: Metadata = {
     "moonbeam",
     "polkasafe"],
   description: "Send anonymous and decentralized secure messages with end-to-end encryption through the Polkadot network",
-  icons: [{ rel: "icon", url: "/logo-sd.png" }],
+  icons: [{ rel: "icon", url: "/logo-polkasafe.png" }],
 };
 
 const geist = Geist({
